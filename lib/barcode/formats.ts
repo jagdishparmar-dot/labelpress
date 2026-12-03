@@ -109,7 +109,7 @@ export const BARCODE_FORMATS: FormatSpec[] = [
     description: 'Compact retail barcode for small consumer packaging.',
     characterRule: 'Exactly 7 digits (check digit auto-computed) or 8 valid digits.',
     sampleValue: '96385074',
-    sampleBatch: ['96385074', '73513537', '55123457', '42102482'],
+    sampleBatch: ['96385074', '73513537', '55123457', '42102489'],
     defaultSizeIn: { width: 1.5, height: 1.0 },
   },
   {
@@ -131,7 +131,7 @@ export const BARCODE_FORMATS: FormatSpec[] = [
     description: 'Zero-suppressed compact UPC for narrow retail items.',
     characterRule: '7 or 8 digits starting with 0 or 1.',
     sampleValue: '04252614',
-    sampleBatch: ['04252614', '01234565', '06543211', '09876542'],
+    sampleBatch: ['04252614', '01234565', '06543217', '09876547'],
     defaultSizeIn: { width: 1.4, height: 1.0 },
   },
   {
@@ -152,7 +152,7 @@ export const BARCODE_FORMATS: FormatSpec[] = [
     shortName: 'Code 93',
     category: '1D',
     description: 'Higher-density successor to Code 39 used in postal and logistics sorting.',
-    characterRule: 'Full ASCII characters with dual internal check characters.',
+    characterRule: 'Uppercase A–Z, 0–9, space, and - . $ / + %',
     sampleValue: 'RACK-B12-09',
     sampleBatch: ['RACK-B12-01', 'RACK-B12-02', 'RACK-B12-03', 'RACK-B12-04'],
     defaultSizeIn: { width: 2.0, height: 1.0 },
@@ -299,6 +299,20 @@ export function resolveFontFamilyForCanvas(fontId: LabelFontId): string {
   return font.svgFallback;
 }
 
+function expandUpceToUpcaBody(sevenDigits: string): string {
+  const [n, d1, d2, d3, d4, d5, d6] = sevenDigits;
+  if (d6 === '0' || d6 === '1' || d6 === '2') {
+    return `${n}${d1}${d2}${d6}0000${d3}${d4}${d5}`;
+  }
+  if (d6 === '3') {
+    return `${n}${d1}${d2}${d3}00000${d4}${d5}`;
+  }
+  if (d6 === '4') {
+    return `${n}${d1}${d2}${d3}${d4}00000${d5}`;
+  }
+  return `${n}${d1}${d2}${d3}${d4}${d5}0000${d6}`;
+}
+
 export function normalizeValueForFormat(format: BarcodeFormat, raw: string): string {
   const value = raw.trim();
   if (!value) return value;
@@ -311,8 +325,18 @@ export function normalizeValueForFormat(format: BarcodeFormat, raw: string): str
   if (format === 'upca' && /^\d{11}$/.test(value)) {
     return value + computeEanCheckDigit(value);
   }
+  if (format === 'upce' && /^[01]\d{6}$/.test(value)) {
+    return value + computeEanCheckDigit(expandUpceToUpcaBody(value));
+  }
   if (format === 'itf14' && /^\d{13}$/.test(value)) {
     return value + computeEanCheckDigit(value);
+  }
+  if (format === 'rationalizedCodabar' && /^[A-Da-d].+[A-Da-d]$/.test(value)) {
+    return (
+      value[0].toUpperCase() +
+      value.slice(1, -1) +
+      value[value.length - 1].toUpperCase()
+    );
   }
   return value;
 }
@@ -388,10 +412,30 @@ export function validateBarcodeInput(
       if (!/^[01]\d{6,7}$/.test(trimmed)) {
         return { valid: false, error: 'Requires 7–8 digits starting with 0 or 1', normalized };
       }
+      if (trimmed.length === 8) {
+        const expected = computeEanCheckDigit(expandUpceToUpcaBody(trimmed.slice(0, 7)));
+        if (trimmed[7] !== expected) {
+          return {
+            valid: false,
+            error: `Invalid check digit (expected ${expected})`,
+            normalized,
+          };
+        }
+      }
       return { valid: true, normalized };
     case 'itf14':
       if (!/^\d{13,14}$/.test(trimmed)) {
         return { valid: false, error: 'Requires 13 or 14 numeric digits', normalized };
+      }
+      if (trimmed.length === 14) {
+        const expected = computeEanCheckDigit(trimmed.slice(0, 13));
+        if (trimmed[13] !== expected) {
+          return {
+            valid: false,
+            error: `Invalid check digit (expected ${expected})`,
+            normalized,
+          };
+        }
       }
       return { valid: true, normalized };
     case 'interleaved2of5':
@@ -405,8 +449,16 @@ export function validateBarcodeInput(
       }
       return { valid: true, normalized };
     case 'code39':
+    case 'code93':
       if (!/^[0-9A-Z\-. $/+%]+$/.test(trimmed)) {
-        return { valid: false, error: 'Allowed: A–Z, 0–9, space, - . $ / + %', normalized };
+        const hasLower = /[a-z]/.test(trimmed) && /^[0-9A-Za-z\-. $/+%]+$/.test(trimmed);
+        return {
+          valid: false,
+          error: hasLower
+            ? 'Lowercase letters not supported (convert to uppercase A–Z)'
+            : 'Allowed: Uppercase A–Z, 0–9, space, - . $ / + %',
+          normalized,
+        };
       }
       return { valid: true, normalized };
     case 'rationalizedCodabar':
@@ -418,7 +470,85 @@ export function validateBarcodeInput(
         };
       }
       return { valid: true, normalized };
+    case 'qrcode': {
+      const byteLength = new TextEncoder().encode(trimmed).length;
+      if (byteLength > 2953) {
+        return {
+          valid: false,
+          error: 'Exceeds maximum QR Code capacity (2,953 bytes)',
+          normalized,
+        };
+      }
+      return { valid: true, normalized };
+    }
     default:
       return { valid: true, normalized };
   }
+}
+
+const SAMPLE_VALUE_SET = new Set(BARCODE_FORMATS.map((f) => f.sampleValue));
+
+export function isDefaultSampleValue(rawValue: string): boolean {
+  const trimmed = rawValue.trim();
+  return trimmed !== '' && SAMPLE_VALUE_SET.has(trimmed);
+}
+
+export function isDefaultSampleBatch(items: { value: string }[]): boolean {
+  if (items.length === 0) return false;
+  return BARCODE_FORMATS.some(
+    (f) =>
+      f.sampleBatch.length === items.length &&
+      f.sampleBatch.every((val, idx) => items[idx]?.value.trim() === val)
+  );
+}
+
+export function tryAutoFixValue(
+  format: BarcodeFormat,
+  rawValue: string
+): string | null {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return null;
+  if (validateBarcodeInput(format, trimmed).valid) return null;
+
+  if (format === 'code39' || format === 'code93') {
+    const upper = trimmed.toUpperCase();
+    if (validateBarcodeInput(format, upper).valid) return upper;
+  }
+
+  if (format === 'ean13' && /^\d{13}$/.test(trimmed)) {
+    const fixed = trimmed.slice(0, 12) + computeEanCheckDigit(trimmed.slice(0, 12));
+    return fixed !== trimmed ? fixed : null;
+  }
+
+  if (format === 'ean8' && /^\d{8}$/.test(trimmed)) {
+    const fixed = trimmed.slice(0, 7) + computeEanCheckDigit(trimmed.slice(0, 7));
+    return fixed !== trimmed ? fixed : null;
+  }
+
+  if (format === 'upca' && /^\d{12}$/.test(trimmed)) {
+    const fixed = trimmed.slice(0, 11) + computeEanCheckDigit(trimmed.slice(0, 11));
+    return fixed !== trimmed ? fixed : null;
+  }
+
+  if (format === 'upce' && /^[01]\d{7}$/.test(trimmed)) {
+    const fixed =
+      trimmed.slice(0, 7) +
+      computeEanCheckDigit(expandUpceToUpcaBody(trimmed.slice(0, 7)));
+    return fixed !== trimmed ? fixed : null;
+  }
+
+  if (format === 'itf14' && /^\d{14}$/.test(trimmed)) {
+    const fixed = trimmed.slice(0, 13) + computeEanCheckDigit(trimmed.slice(0, 13));
+    return fixed !== trimmed ? fixed : null;
+  }
+
+  if (format === 'interleaved2of5' && /^\d+$/.test(trimmed) && trimmed.length % 2 === 1) {
+    return `0${trimmed}`;
+  }
+
+  if (format === 'rationalizedCodabar' && /^[0-9\-$:/.+]+$/.test(trimmed)) {
+    return `A${trimmed}B`;
+  }
+
+  return null;
 }

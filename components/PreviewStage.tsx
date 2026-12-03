@@ -10,8 +10,11 @@ import {
   Sun,
   Moon,
   AlertTriangle,
+  RotateCcw,
+  Wand2,
+  Layers,
 } from 'lucide-react';
-import { FORMAT_MAP } from '@/lib/barcode/formats';
+import { FORMAT_MAP, tryAutoFixValue, validateBarcodeInput } from '@/lib/barcode/formats';
 import { renderLabelToCanvas, renderLabelToSVG } from '@/lib/barcode/renderer';
 import { BatchExportImageFormat, BatchItem, LabelConfig } from '@/lib/barcode/types';
 import { formatDimValue, toMm, toPixels } from '@/lib/barcode/units';
@@ -26,6 +29,9 @@ interface PreviewStageProps {
   onNextBatchItem: () => void;
   onExportSingleImage: (format: BatchExportImageFormat) => Promise<void>;
   onExportSinglePdf: () => Promise<void>;
+  onUseSample?: () => void;
+  onApplyAutoFix?: (fixedValue: string) => void;
+  onSwitchToSingle?: () => void;
 }
 
 export default function PreviewStage({
@@ -38,28 +44,56 @@ export default function PreviewStage({
   onNextBatchItem,
   onExportSingleImage,
   onExportSinglePdf,
+  onUseSample,
+  onApplyAutoFix,
+  onSwitchToSingle,
 }: PreviewStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [darkBackdrop, setDarkBackdrop] = useState(false);
   const [zoomScale, setZoomScale] = useState<'fit' | 1 | 1.5>('fit');
-  const [renderError, setRenderError] = useState<string | null>(null);
+  const [runtimeErrorState, setRuntimeErrorState] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
   const [copiedSvg, setCopiedSvg] = useState(false);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+
+  const isEmptyBatch = inputMode === 'batch' && batchTotal === 0;
+  const currentRenderKey = `${inputMode}:${config.format}:${config.qrEcc}:${activeItem.value}:${activeItem.displayText ?? ''}`;
+  const validation = !isEmptyBatch
+    ? validateBarcodeInput(config.format, activeItem.value)
+    : { valid: true, normalized: '' };
+  const validationError = !isEmptyBatch && !validation.valid
+    ? validation.error || 'Invalid payload for selected format.'
+    : null;
+  const runtimeError =
+    !isEmptyBatch && runtimeErrorState?.key === currentRenderKey
+      ? runtimeErrorState.message
+      : null;
+  const renderError = validationError || runtimeError;
 
   const widthMm = toMm(config.width, config.unit);
   const heightMm = toMm(config.height, config.unit);
   const pxW = toPixels(config.width, config.unit, config.dpi);
   const pxH = toPixels(config.height, config.unit, config.dpi);
   const formatSpec = FORMAT_MAP[config.format];
+  const autoFixCandidate =
+    !isEmptyBatch && renderError
+      ? tryAutoFixValue(config.format, activeItem.value)
+      : null;
 
   // 96px/in = 3.7795px/mm for 1:1 physical screen preview
   const screenPxW = Math.round(widthMm * 3.7795);
   const screenPxH = Math.round(heightMm * 3.7795);
 
   useEffect(() => {
+    if (isEmptyBatch || !validation.valid) {
+      return;
+    }
+
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // Preview at min 200 DPI so canvas is always crisp on Retina screens
+    // Preview at min 220 DPI so canvas is always crisp on Retina screens
     const previewDpi = Math.max(220, config.dpi);
     const res = renderLabelToCanvas(
       canvas,
@@ -69,14 +103,30 @@ export default function PreviewStage({
       previewDpi,
       false
     );
-    if (!res.valid) {
-      setRenderError(res.error || 'Invalid payload for selected format.');
-    } else {
-      setRenderError(null);
-    }
-  }, [config, activeItem.value, activeItem.displayText]);
+
+    let cancelled = false;
+    const rafId = requestAnimationFrame(() => {
+      if (cancelled) return;
+      if (!res.valid) {
+        setRuntimeErrorState({
+          key: currentRenderKey,
+          message: res.error || 'Invalid payload for selected format.',
+        });
+      } else {
+        setRuntimeErrorState((prev) =>
+          prev && prev.key === currentRenderKey ? null : prev
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [config, activeItem.value, activeItem.displayText, isEmptyBatch, validation.valid, currentRenderKey]);
 
   const handleCopySvg = async () => {
+    if (isEmptyBatch || renderError) return;
     const res = renderLabelToSVG(activeItem.value, activeItem.displayText, config);
     if (!res.valid) return;
     try {
@@ -91,7 +141,7 @@ export default function PreviewStage({
   const handleSingleDownload = async (
     kind: BatchExportImageFormat | 'pdf'
   ) => {
-    if (renderError) return;
+    if (isEmptyBatch || renderError) return;
     setExportingKey(kind);
     try {
       if (kind === 'pdf') {
@@ -99,6 +149,12 @@ export default function PreviewStage({
       } else {
         await onExportSingleImage(kind);
       }
+    } catch (err) {
+      setRuntimeErrorState({
+        key: currentRenderKey,
+        message:
+          err instanceof Error ? err.message : 'Unable to export current label.',
+      });
     } finally {
       setExportingKey(null);
     }
@@ -117,6 +173,8 @@ export default function PreviewStage({
           width: `${Math.round(screenPxW * zoomScale)}px`,
           height: `${Math.round(screenPxH * zoomScale)}px`,
         };
+
+  const stageHasBlocker = isEmptyBatch || Boolean(renderError);
 
   return (
     <section className="studio-card rounded-2xl flex flex-col overflow-hidden">
@@ -188,7 +246,7 @@ export default function PreviewStage({
           <button
             type="button"
             onClick={handleCopySvg}
-            disabled={Boolean(renderError)}
+            disabled={stageHasBlocker}
             className="studio-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 rounded-lg cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
           >
             {copiedSvg ? (
@@ -212,97 +270,183 @@ export default function PreviewStage({
           darkBackdrop ? 'stage-grid-dark' : 'stage-grid-light'
         }`}
       >
-        {renderError ? (
-          <div className="max-w-sm bg-white border border-red-200 rounded-xl p-5 text-center space-y-2 shadow-sm">
-            <AlertTriangle
-              className="w-6 h-6 text-red-600 mx-auto"
+        {isEmptyBatch ? (
+          <div className="max-w-sm bg-white border border-slate-200 rounded-xl p-5 text-center space-y-3 shadow-sm">
+            <Layers
+              className="w-6 h-6 text-brand-600 mx-auto"
               aria-hidden="true"
             />
             <div className="text-sm font-semibold text-slate-900">
-              Cannot encode {formatSpec.name}
+              Batch queue is empty
             </div>
-            <p className="text-xs text-red-700 leading-relaxed">{renderError}</p>
-            <p className="text-xs text-slate-500 pt-1">
-              Rule: {formatSpec.characterRule}
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Add rows, paste a list, or upload a CSV/JSON file in the Batch Queue
+              below, or switch back to Single Entry.
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {onUseSample && (
+                <button
+                  type="button"
+                  onClick={onUseSample}
+                  className="studio-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white rounded-lg cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Load Sample {formatSpec.shortName} Batch</span>
+                </button>
+              )}
+              {onSwitchToSingle && (
+                <button
+                  type="button"
+                  onClick={onSwitchToSingle}
+                  className="studio-btn-secondary px-3 py-1.5 text-xs font-medium text-slate-700 rounded-lg cursor-pointer"
+                >
+                  Switch to Single Entry
+                </button>
+              )}
+            </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-3">
-            {/* Top width ruler readout */}
-            <div
-              className={`text-xs font-mono tabular-nums flex items-center gap-2 ${
-                darkBackdrop ? 'text-slate-300' : 'text-slate-500'
-              }`}
-            >
-              <span>
-                {formatDimValue(config.width, config.unit)} {config.unit}
-              </span>
-              <span aria-hidden="true">×</span>
-              <span>
-                {formatDimValue(config.height, config.unit)} {config.unit}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {widthMm.toFixed(1)} × {heightMm.toFixed(1)} mm
-              </span>
-            </div>
-
-            {/* Label Surface Container */}
-            <div
-              className={`relative ${
-                darkBackdrop
-                  ? 'studio-label-plinth-dark'
-                  : 'studio-label-plinth-light'
-              } ${config.transparentBg ? 'checkerboard-alpha' : ''}`}
-              style={{
-                borderRadius: `${Math.min(24, config.cornerRadiusMm * 3.78)}px`,
-              }}
-            >
-              <canvas
-                ref={canvasRef}
-                style={canvasStyle}
-                className="block"
-                aria-label={`${formatSpec.name} preview for ${activeItem.value}`}
+          renderError && (
+            <div className="max-w-md bg-white border border-red-200 rounded-xl p-5 text-center space-y-2.5 shadow-sm">
+              <AlertTriangle
+                className="w-6 h-6 text-red-600 mx-auto"
+                aria-hidden="true"
               />
+              <div className="text-sm font-semibold text-slate-900">
+                Cannot encode {formatSpec.name}
+              </div>
+              {activeItem.value.trim() && (
+                <div className="px-2.5 py-1 bg-slate-100 rounded text-xs font-mono text-slate-700 truncate max-w-full">
+                  {activeItem.value}
+                </div>
+              )}
+              <p className="text-xs text-red-700 leading-relaxed">{renderError}</p>
+              <p className="text-xs text-slate-500">
+                Rule: {formatSpec.characterRule}
+              </p>
+              {(autoFixCandidate || onUseSample || (inputMode === 'batch' && onSwitchToSingle)) && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1.5">
+                  {autoFixCandidate && onApplyAutoFix && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyAutoFix(autoFixCandidate)}
+                      className="studio-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white rounded-lg cursor-pointer"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Fix to {autoFixCandidate}</span>
+                    </button>
+                  )}
+                  {onUseSample && (
+                    <button
+                      type="button"
+                      onClick={onUseSample}
+                      className="studio-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 rounded-lg cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {inputMode === 'batch'
+                          ? `Load Valid ${formatSpec.shortName} Batch`
+                          : `Use Valid Sample`}
+                      </span>
+                    </button>
+                  )}
+                  {inputMode === 'batch' && onSwitchToSingle && (
+                    <button
+                      type="button"
+                      onClick={onSwitchToSingle}
+                      className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    >
+                      Single Entry
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-          </div>
+          )
         )}
+
+        {/* Always keep canvas mounted in the DOM so canvasRef is never null across error/mode transitions */}
+        <div className={stageHasBlocker ? 'hidden' : 'flex flex-col items-center gap-3'}>
+          {/* Top width ruler readout */}
+          <div
+            className={`text-xs font-mono tabular-nums flex items-center gap-2 ${
+              darkBackdrop ? 'text-slate-300' : 'text-slate-500'
+            }`}
+          >
+            <span>
+              {formatDimValue(config.width, config.unit)} {config.unit}
+            </span>
+            <span aria-hidden="true">×</span>
+            <span>
+              {formatDimValue(config.height, config.unit)} {config.unit}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {widthMm.toFixed(1)} × {heightMm.toFixed(1)} mm
+            </span>
+          </div>
+
+          {/* Label Surface Container */}
+          <div
+            className={`relative ${
+              darkBackdrop
+                ? 'studio-label-plinth-dark'
+                : 'studio-label-plinth-light'
+            } ${config.transparentBg ? 'checkerboard-alpha' : ''}`}
+            style={{
+              borderRadius: `${Math.min(24, config.cornerRadiusMm * 3.78)}px`,
+            }}
+          >
+            <canvas
+              ref={canvasRef}
+              style={canvasStyle}
+              className="block"
+              aria-label={`${formatSpec.name} preview for ${activeItem.value}`}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Stage Bottom Bar: Batch Stepper + Single Export Actions */}
       <div className="px-5 py-3.5 border-t border-slate-200/80 bg-gradient-to-b from-slate-50/70 to-slate-100/50 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          {inputMode === 'batch' && batchTotal > 0 ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onPrevBatchItem}
-                disabled={batchTotal <= 1}
-                className="studio-btn-secondary p-1.5 rounded-lg text-slate-700 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                aria-label="Previous batch item"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-xs font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                Item {batchIndex + 1} of {batchTotal}
-              </span>
-              <button
-                type="button"
-                onClick={onNextBatchItem}
-                disabled={batchTotal <= 1}
-                className="studio-btn-secondary p-1.5 rounded-lg text-slate-700 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                aria-label="Next batch item"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <span className="text-xs font-mono text-slate-500 truncate max-w-[200px] ml-1">
-                {activeItem.value}
-              </span>
-            </div>
+          {inputMode === 'batch' ? (
+            batchTotal > 0 ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onPrevBatchItem}
+                  disabled={batchTotal <= 1}
+                  className="studio-btn-secondary p-1.5 rounded-lg text-slate-700 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                  aria-label="Previous batch item"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                  Item {batchIndex + 1} of {batchTotal}
+                </span>
+                <button
+                  type="button"
+                  onClick={onNextBatchItem}
+                  disabled={batchTotal <= 1}
+                  className="studio-btn-secondary p-1.5 rounded-lg text-slate-700 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                  aria-label="Next batch item"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-mono text-slate-500 truncate max-w-[200px] ml-1">
+                  {activeItem.value}
+                </span>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">Batch queue: 0 items</div>
+            )
           ) : (
             <div className="text-xs text-slate-500 truncate max-w-[300px]">
               Active payload:{' '}
-              <span className="font-mono text-slate-800">{activeItem.value}</span>
+              <span className="font-mono text-slate-800">
+                {activeItem.value || '—'}
+              </span>
             </div>
           )}
         </div>
@@ -315,7 +459,7 @@ export default function PreviewStage({
             <button
               key={fmt}
               type="button"
-              disabled={Boolean(renderError) || exportingKey !== null}
+              disabled={stageHasBlocker || exportingKey !== null}
               onClick={() => handleSingleDownload(fmt)}
               className="studio-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 rounded-lg uppercase cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
             >
@@ -325,7 +469,7 @@ export default function PreviewStage({
           ))}
           <button
             type="button"
-            disabled={Boolean(renderError) || exportingKey !== null}
+            disabled={stageHasBlocker || exportingKey !== null}
             onClick={() => handleSingleDownload('pdf')}
             className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-gradient-to-b from-slate-800 to-slate-950 hover:from-slate-700 hover:to-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_2px_6px_-1px_rgba(15,23,42,0.3)] hover:-translate-y-[0.5px] active:translate-y-[0.5px] rounded-lg uppercase transition-all duration-150 cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
           >

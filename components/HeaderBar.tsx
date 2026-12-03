@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Download } from 'lucide-react';
+import { Download, CircleHelp } from 'lucide-react';
 
 export type WorkspaceNavSection = 'studio' | 'batch' | 'presets' | 'guide';
 
@@ -9,6 +9,7 @@ interface HeaderBarProps {
   activeSection: WorkspaceNavSection;
   onSelectSection: (section: WorkspaceNavSection) => void;
   onOpenExport: () => void;
+  onOpenHelp: () => void;
   batchCount: number;
 }
 
@@ -16,6 +17,7 @@ export default function HeaderBar({
   activeSection,
   onSelectSection,
   onOpenExport,
+  onOpenHelp,
   batchCount,
 }: HeaderBarProps) {
   const navItems: { id: WorkspaceNavSection; label: string }[] = [
@@ -64,8 +66,17 @@ export default function HeaderBar({
           })}
         </nav>
 
-        {/* Zone 3: Single primary action button */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Help trigger + Primary export CTA */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="studio-btn-secondary inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+            aria-label="How to use LabelPress"
+            title="How to use"
+          >
+            <CircleHelp className="w-4 h-4" aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={onOpenExport}

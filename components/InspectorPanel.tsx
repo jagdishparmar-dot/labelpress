@@ -11,11 +11,13 @@ import {
   Download,
   Upload,
   RotateCw,
+  Wand2,
 } from 'lucide-react';
 import {
   BARCODE_FORMATS,
   FORMAT_MAP,
   LABEL_FONTS,
+  tryAutoFixValue,
   validateBarcodeInput,
 } from '@/lib/barcode/formats';
 import {
@@ -54,6 +56,7 @@ interface InspectorPanelProps {
   singleValue: string;
   onChangeSingleValue: (val: string) => void;
   batchCount: number;
+  batchValidCount?: number;
   onJumpToBatch: () => void;
   onApplyPreset: (preset: DimensionPreset) => void;
   onExportSettings: () => void;
@@ -82,6 +85,7 @@ export default function InspectorPanel({
   singleValue,
   onChangeSingleValue,
   batchCount,
+  batchValidCount,
   onJumpToBatch,
   onApplyPreset,
   onExportSettings,
@@ -105,6 +109,9 @@ export default function InspectorPanel({
 
   const formatSpec = FORMAT_MAP[config.format];
   const validation = validateBarcodeInput(config.format, singleValue);
+  const autoFixValue = !validation.valid
+    ? tryAutoFixValue(config.format, singleValue)
+    : null;
   const pxW = toPixels(config.width, config.unit, config.dpi);
   const pxH = toPixels(config.height, config.unit, config.dpi);
 
@@ -499,7 +506,10 @@ export default function InspectorPanel({
                     </label>
                     <button
                       type="button"
-                      onClick={() => onChangeSingleValue(formatSpec.sampleValue)}
+                      onClick={() => {
+                        setQrBuilderType('raw');
+                        onChangeSingleValue(formatSpec.sampleValue);
+                      }}
                       className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" aria-hidden="true" />
@@ -510,7 +520,12 @@ export default function InspectorPanel({
                     id="single-payload-input"
                     rows={formatSpec.category === '2D' ? 3 : 2}
                     value={singleValue}
-                    onChange={(e) => onChangeSingleValue(e.target.value)}
+                    onChange={(e) => {
+                      if (qrBuilderType !== 'raw') {
+                        setQrBuilderType('raw');
+                      }
+                      onChangeSingleValue(e.target.value);
+                    }}
                     placeholder={formatSpec.sampleValue}
                     className={`w-full px-3 py-2 text-sm font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 ${
                       validation.valid
@@ -518,27 +533,42 @@ export default function InspectorPanel({
                         : 'border-red-400 focus:ring-red-500 focus:border-red-500'
                     }`}
                   />
-                  <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-                    {validation.valid ? (
-                      <>
-                        <CheckCircle2
-                          className="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span className="text-emerald-700 font-medium">
-                          Valid {formatSpec.shortName} payload
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircle
-                          className="w-3.5 h-3.5 text-red-600 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span className="text-red-700 font-medium">
-                          {validation.error}
-                        </span>
-                      </>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {validation.valid ? (
+                        <>
+                          <CheckCircle2
+                            className="w-3.5 h-3.5 text-emerald-600 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-emerald-700 font-medium truncate">
+                            Valid {formatSpec.shortName} payload
+                            {validation.normalized !== singleValue.trim()
+                              ? ` (${validation.normalized})`
+                              : ''}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle
+                            className="w-3.5 h-3.5 text-red-600 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-red-700 font-medium">
+                            {validation.error}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {!validation.valid && autoFixValue && (
+                      <button
+                        type="button"
+                        onClick={() => onChangeSingleValue(autoFixValue)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded shrink-0 cursor-pointer"
+                      >
+                        <Wand2 className="w-3 h-3" aria-hidden="true" />
+                        <span>Auto-fix</span>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -577,8 +607,25 @@ export default function InspectorPanel({
                     <span className="font-semibold text-slate-900 tabular-nums">
                       {batchCount}
                     </span>{' '}
-                    queued labels. Shared size, typography, and style settings apply
-                    to every item in the queue.
+                    queued labels
+                    {batchValidCount !== undefined && batchCount > 0 && (
+                      <>
+                        {' '}
+                        (
+                        <span
+                          className={
+                            batchValidCount === batchCount
+                              ? 'text-emerald-700 font-medium'
+                              : 'text-amber-700 font-medium'
+                          }
+                        >
+                          {batchValidCount} valid for {formatSpec.shortName}
+                        </span>
+                        )
+                      </>
+                    )}
+                    . Shared size, typography, and style settings apply to every item
+                    in the queue.
                   </div>
                 </div>
                 <button

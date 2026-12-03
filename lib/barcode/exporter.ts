@@ -130,6 +130,7 @@ export async function exportBatchImagesZip(
   const zip = new JSZip();
   const usedNames = new Map<string, number>();
   const canvas = document.createElement('canvas');
+  let exportedCount = 0;
 
   for (let i = 0; i < validItems.length; i++) {
     const item = validItems[i];
@@ -145,6 +146,7 @@ export async function exportBatchImagesZip(
       const res = renderLabelToSVG(item.value, item.displayText, config);
       if (res.valid) {
         zip.file(fileName, res.svg);
+        exportedCount += 1;
       }
     } else {
       const res = renderLabelToCanvas(
@@ -159,6 +161,7 @@ export async function exportBatchImagesZip(
         const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
         const blob = await canvasToBlob(canvas, mime);
         zip.file(fileName, blob);
+        exportedCount += 1;
       }
     }
 
@@ -168,10 +171,14 @@ export async function exportBatchImagesZip(
     }
   }
 
+  if (exportedCount === 0) {
+    throw new Error('None of the queued labels could be encoded in the selected format.');
+  }
+
   const zipBlob = await zip.generateAsync({ type: 'blob' });
   const timestamp = new Date().toISOString().slice(0, 10);
   triggerDownload(zipBlob, `labelpress_${config.format}_${format}_${timestamp}.zip`);
-  return validItems.length;
+  return exportedCount;
 }
 
 export function computeSheetGridMetrics(
@@ -268,10 +275,8 @@ export async function exportBatchPdf(
       compress: true,
     });
 
+    let exportedCount = 0;
     for (let i = 0; i < validItems.length; i++) {
-      if (i > 0) {
-        doc.addPage([labelW, labelH], orientation);
-      }
       const item = validItems[i];
       const res = renderLabelToCanvas(
         canvas,
@@ -282,15 +287,23 @@ export async function exportBatchPdf(
         true
       );
       if (res.valid) {
+        if (exportedCount > 0) {
+          doc.addPage([labelW, labelH], orientation);
+        }
         const dataUrl = canvas.toDataURL('image/png');
         doc.addImage(dataUrl, 'PNG', 0, 0, labelW, labelH, undefined, 'FAST');
+        exportedCount += 1;
       }
       onProgress?.(i + 1, validItems.length);
       if (i % 6 === 0) await new Promise((r) => setTimeout(r, 0));
     }
 
+    if (exportedCount === 0) {
+      throw new Error('None of the queued labels could be encoded in the selected format.');
+    }
+
     doc.save(`labelpress_${config.format}_labels_${timestamp}.pdf`);
-    return validItems.length;
+    return exportedCount;
   }
 
   // Printable sheet grid mode

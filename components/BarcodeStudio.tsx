@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { FORMAT_MAP, validateBarcodeInput } from '@/lib/barcode/formats';
+import {
+  FORMAT_MAP,
+  isDefaultSampleBatch,
+  isDefaultSampleValue,
+  validateBarcodeInput,
+} from '@/lib/barcode/formats';
 import { createBatchItem, revalidateBatchItems } from '@/lib/barcode/importer';
 import { exportSingleImage, exportSinglePdf } from '@/lib/barcode/exporter';
 import {
@@ -24,6 +29,7 @@ import PreviewStage from './PreviewStage';
 import BatchManager from './BatchManager';
 import ExportModal from './ExportModal';
 import FormatGuideDrawer from './FormatGuideDrawer';
+import HelpGuideModal from './HelpGuideModal';
 
 const INITIAL_FORMAT: BarcodeFormat = DEFAULT_LABEL_CONFIG.format;
 
@@ -37,6 +43,23 @@ const QUICK_FORMATS: { id: BarcodeFormat; label: string }[] = [
   { id: 'code39', label: 'Code 39' },
 ];
 
+function buildSampleBatchForFormat(format: BarcodeFormat): BatchItem[] {
+  const spec = FORMAT_MAP[format];
+  return spec.sampleBatch.map((val, i) =>
+    createBatchItem(val, format, `${spec.shortName} #${i + 1}`)
+  );
+}
+
+function syncBatchForFormat(
+  prevBatch: BatchItem[],
+  nextFormat: BarcodeFormat
+): BatchItem[] {
+  if (isDefaultSampleBatch(prevBatch)) {
+    return buildSampleBatchForFormat(nextFormat);
+  }
+  return revalidateBatchItems(prevBatch, nextFormat);
+}
+
 export default function BarcodeStudio() {
   const [config, setConfig] = useState<LabelConfig>(DEFAULT_LABEL_CONFIG);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format');
@@ -46,22 +69,41 @@ export default function BarcodeStudio() {
   const [singleValue, setSingleValue] = useState<string>(
     FORMAT_MAP[INITIAL_FORMAT].sampleValue
   );
+  const customDraftsRef = useRef<Partial<Record<BarcodeFormat, string>>>({});
   const [batchItems, setBatchItems] = useState<BatchItem[]>(() =>
-    FORMAT_MAP[INITIAL_FORMAT].sampleBatch.map((val, i) =>
-      createBatchItem(val, INITIAL_FORMAT, `Batch Label #${i + 1}`)
-    )
+    buildSampleBatchForFormat(INITIAL_FORMAT)
   );
   const [activeBatchIndex, setActiveBatchIndex] = useState(0);
 
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportScope, setExportScope] = useState<'single' | 'batch'>('single');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [settingsFeedback, setSettingsFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
 
+  const handleSingleValueChange = (val: string) => {
+    setSingleValue(val);
+    if (!isDefaultSampleValue(val) && val.trim() !== '') {
+      customDraftsRef.current[config.format] = val;
+    } else if (val.trim() === '') {
+      delete customDraftsRef.current[config.format];
+    }
+  };
+
+  const handleUpdateBatchItems = (nextItems: BatchItem[]) => {
+    setBatchItems(nextItems);
+    setActiveBatchIndex((prevIdx) =>
+      nextItems.length === 0 ? 0 : Math.min(prevIdx, nextItems.length - 1)
+    );
+  };
+
   const handleFormatChange = (nextFormat: BarcodeFormat) => {
-    const prevSpec = FORMAT_MAP[config.format];
+    if (nextFormat === config.format) return;
+    const prevFormat = config.format;
+    const prevSpec = FORMAT_MAP[prevFormat];
     const nextSpec = FORMAT_MAP[nextFormat];
 
     setConfig((prev) => {
@@ -77,12 +119,22 @@ export default function BarcodeStudio() {
       };
     });
 
-    // If user still has the previous default sample, swap cleanly to new format sample
-    if (singleValue.trim() === prevSpec.sampleValue) {
-      setSingleValue(nextSpec.sampleValue);
+    const trimmedCurrent = singleValue.trim();
+    if (trimmedCurrent !== '' && !isDefaultSampleValue(trimmedCurrent)) {
+      customDraftsRef.current[prevFormat] = singleValue;
     }
 
-    setBatchItems((prev) => revalidateBatchItems(prev, nextFormat));
+    const savedNextDraft = customDraftsRef.current[nextFormat];
+    if (trimmedCurrent === '' || isDefaultSampleValue(trimmedCurrent)) {
+      setSingleValue(savedNextDraft ?? nextSpec.sampleValue);
+    } else if (validateBarcodeInput(nextFormat, singleValue).valid) {
+      // Carry over compatible custom payload cleanly
+      setSingleValue(singleValue);
+    } else if (savedNextDraft && validateBarcodeInput(nextFormat, savedNextDraft).valid) {
+      setSingleValue(savedNextDraft);
+    }
+
+    setBatchItems((prev) => syncBatchForFormat(prev, nextFormat));
   };
 
   const handleApplyPreset = (preset: DimensionPreset) => {
@@ -107,7 +159,6 @@ export default function BarcodeStudio() {
     try {
       const text = await file.text();
       const restored = parseAndValidateSettingsJson(text);
-      const prevSample = FORMAT_MAP[config.format].sampleValue;
       const nextSpec = FORMAT_MAP[restored.format];
       const currentValidForNext = validateBarcodeInput(
         restored.format,
@@ -115,10 +166,10 @@ export default function BarcodeStudio() {
       ).valid;
 
       setConfig(restored);
-      if (singleValue.trim() === prevSample || !currentValidForNext) {
+      if (isDefaultSampleValue(singleValue) || !currentValidForNext) {
         setSingleValue(nextSpec.sampleValue);
       }
-      setBatchItems((prev) => revalidateBatchItems(prev, restored.format));
+      setBatchItems((prev) => syncBatchForFormat(prev, restored.format));
       setSettingsFeedback({
         type: 'success',
         message: `Restored from ${file.name}`,
@@ -133,14 +184,15 @@ export default function BarcodeStudio() {
   };
 
   const handleResetSettings = () => {
-    const prevSample = FORMAT_MAP[config.format].sampleValue;
+    const defaultFormat = DEFAULT_LABEL_CONFIG.format;
     setConfig(DEFAULT_LABEL_CONFIG);
-    if (singleValue.trim() === prevSample || !validateBarcodeInput(DEFAULT_LABEL_CONFIG.format, singleValue).valid) {
-      setSingleValue(FORMAT_MAP[DEFAULT_LABEL_CONFIG.format].sampleValue);
+    if (
+      isDefaultSampleValue(singleValue) ||
+      !validateBarcodeInput(defaultFormat, singleValue).valid
+    ) {
+      setSingleValue(FORMAT_MAP[defaultFormat].sampleValue);
     }
-    setBatchItems((prev) =>
-      revalidateBatchItems(prev, DEFAULT_LABEL_CONFIG.format)
-    );
+    setBatchItems((prev) => syncBatchForFormat(prev, defaultFormat));
     setSettingsFeedback({
       type: 'success',
       message: 'Restored default settings.',
@@ -165,10 +217,21 @@ export default function BarcodeStudio() {
     }
   };
 
+  const safeBatchIndex =
+    batchItems.length === 0
+      ? 0
+      : Math.min(activeBatchIndex, batchItems.length - 1);
+
   const activePreviewItem = useMemo(() => {
-    if (inputMode === 'batch' && batchItems.length > 0) {
-      const safeIdx = Math.min(activeBatchIndex, batchItems.length - 1);
-      return batchItems[safeIdx];
+    if (inputMode === 'batch') {
+      if (batchItems.length > 0) {
+        return batchItems[safeBatchIndex];
+      }
+      return {
+        value: '',
+        displayText: undefined,
+        filename: undefined,
+      };
     }
     return {
       value: singleValue,
@@ -178,50 +241,66 @@ export default function BarcodeStudio() {
   }, [
     inputMode,
     batchItems,
-    activeBatchIndex,
+    safeBatchIndex,
     singleValue,
     config.customDisplayText,
   ]);
 
-  const exportTargetItems = useMemo(() => {
-    if (inputMode === 'batch' && batchItems.length > 0) {
-      return batchItems;
+  const batchValidCount = useMemo(
+    () => batchItems.filter((item) => item.valid).length,
+    [batchItems]
+  );
+
+  const singleExportItem = useMemo(
+    () =>
+      createBatchItem(
+        singleValue,
+        config.format,
+        config.customDisplayText || undefined
+      ),
+    [singleValue, config.format, config.customDisplayText]
+  );
+
+  const handleUseSampleFromStage = () => {
+    if (inputMode === 'batch') {
+      handleUpdateBatchItems(buildSampleBatchForFormat(config.format));
+      setActiveBatchIndex(0);
+    } else {
+      setSingleValue(FORMAT_MAP[config.format].sampleValue);
+      delete customDraftsRef.current[config.format];
     }
-    const singleItem = createBatchItem(
-      singleValue,
-      config.format,
-      config.customDisplayText || undefined
-    );
-    return batchItems.length > 0 && inputMode === 'batch'
-      ? batchItems
-      : batchItems.length > 1 && activeNav === 'batch'
-        ? batchItems
-        : [singleItem, ...batchItems.filter((b) => b.value !== singleItem.value)].slice(
-            0,
-            batchItems.length > 0 && inputMode === 'single' ? 1 : undefined
-          );
-  }, [
-    inputMode,
-    batchItems,
-    singleValue,
-    config.format,
-    config.customDisplayText,
-    activeNav,
-  ]);
+  };
 
-  const modalItems =
-    batchItems.length > 0
-      ? inputMode === 'batch'
-        ? batchItems
-        : batchItems
-      : exportTargetItems;
+  const handleApplyAutoFixFromStage = (fixedValue: string) => {
+    if (inputMode === 'batch') {
+      if (batchItems.length === 0) return;
+      const target = batchItems[safeBatchIndex];
+      const updated = batchItems.map((item) => {
+        if (item.id !== target.id) return item;
+        const rebuilt = createBatchItem(
+          fixedValue,
+          config.format,
+          item.displayText,
+          item.filename
+        );
+        return { ...rebuilt, id: item.id };
+      });
+      handleUpdateBatchItems(updated);
+    } else {
+      handleSingleValueChange(fixedValue);
+    }
+  };
 
   return (
     <div id="top" className="min-h-screen flex flex-col bg-slate-50/70 bg-[radial-gradient(ellipse_at_top,rgba(245,75,30,0.045),transparent_52%)]">
       <HeaderBar
         activeSection={activeNav}
         onSelectSection={handleNavSelect}
-        onOpenExport={() => setExportOpen(true)}
+        onOpenExport={() => {
+          setExportScope(inputMode);
+          setExportOpen(true);
+        }}
+        onOpenHelp={() => setHelpOpen(true)}
         batchCount={batchItems.length}
       />
 
@@ -279,8 +358,9 @@ export default function BarcodeStudio() {
               inputMode={inputMode}
               onChangeInputMode={setInputMode}
               singleValue={singleValue}
-              onChangeSingleValue={setSingleValue}
+              onChangeSingleValue={handleSingleValueChange}
               batchCount={batchItems.length}
+              batchValidCount={batchValidCount}
               onJumpToBatch={() => {
                 setInputMode('batch');
                 document
@@ -299,10 +379,7 @@ export default function BarcodeStudio() {
             <PreviewStage
               config={config}
               activeItem={activePreviewItem}
-              batchIndex={Math.min(
-                activeBatchIndex,
-                Math.max(0, batchItems.length - 1)
-              )}
+              batchIndex={safeBatchIndex}
               batchTotal={batchItems.length}
               inputMode={inputMode}
               onPrevBatchItem={() =>
@@ -323,6 +400,9 @@ export default function BarcodeStudio() {
               onExportSinglePdf={() =>
                 exportSinglePdf(activePreviewItem, config)
               }
+              onUseSample={handleUseSampleFromStage}
+              onApplyAutoFix={handleApplyAutoFixFromStage}
+              onSwitchToSingle={() => setInputMode('single')}
             />
           </div>
         </div>
@@ -331,13 +411,16 @@ export default function BarcodeStudio() {
         <BatchManager
           format={config.format}
           items={batchItems}
-          activeBatchIndex={activeBatchIndex}
+          activeBatchIndex={safeBatchIndex}
           onSelectBatchIndex={(idx) => {
             setActiveBatchIndex(idx);
             setInputMode('batch');
           }}
-          onUpdateItems={setBatchItems}
-          onOpenExport={() => setExportOpen(true)}
+          onUpdateItems={handleUpdateBatchItems}
+          onOpenExport={() => {
+            setExportScope('batch');
+            setExportOpen(true);
+          }}
         />
       </main>
 
@@ -359,11 +442,10 @@ export default function BarcodeStudio() {
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        items={
-          inputMode === 'single' && batchItems.length === 0
-            ? exportTargetItems
-            : modalItems
-        }
+        singleItem={singleExportItem}
+        batchItems={batchItems}
+        exportScope={exportScope}
+        onChangeExportScope={setExportScope}
         config={config}
       />
 
@@ -372,6 +454,13 @@ export default function BarcodeStudio() {
         activeFormat={config.format}
         onClose={() => setGuideOpen(false)}
         onApplyFormat={handleFormatChange}
+      />
+
+      <HelpGuideModal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onOpenFormatGuide={() => setGuideOpen(true)}
+        onJumpToBulkImport={() => handleNavSelect('batch')}
       />
     </div>
   );

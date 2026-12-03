@@ -13,8 +13,9 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Wand2,
 } from 'lucide-react';
-import { FORMAT_MAP } from '@/lib/barcode/formats';
+import { FORMAT_MAP, tryAutoFixValue } from '@/lib/barcode/formats';
 import {
   createBatchItem,
   generateSequenceBatch,
@@ -72,6 +73,9 @@ export default function BatchManager({
   const formatSpec = FORMAT_MAP[format];
   const validCount = items.filter((i) => i.valid).length;
   const invalidCount = items.length - validCount;
+  const fixableCount = items.filter(
+    (i) => !i.valid && Boolean(tryAutoFixValue(format, i.value))
+  ).length;
 
   const handleLoadSampleBatch = () => {
     const sampleItems = formatSpec.sampleBatch.map((val, idx) =>
@@ -79,6 +83,7 @@ export default function BatchManager({
     );
     onUpdateItems(sampleItems);
     onSelectBatchIndex(0);
+    setStatusFilter('all');
   };
 
   const handleImportPaste = (replace: boolean) => {
@@ -86,7 +91,10 @@ export default function BatchManager({
     if (parsed.length === 0) return;
     const next = replace ? parsed : [...items, ...parsed];
     onUpdateItems(next);
-    if (replace) onSelectBatchIndex(0);
+    if (replace) {
+      onSelectBatchIndex(0);
+      setStatusFilter('all');
+    }
     setPasteText('');
   };
 
@@ -179,6 +187,26 @@ export default function BatchManager({
     onUpdateItems(next);
     if (activeBatchIndex >= next.length) {
       onSelectBatchIndex(Math.max(0, next.length - 1));
+    }
+  };
+
+  const handleAutoFixQueue = () => {
+    const next = items.map((item) => {
+      if (item.valid) return item;
+      const fixed = tryAutoFixValue(format, item.value);
+      if (!fixed) return item;
+      const updated = createBatchItem(fixed, format, item.displayText, item.filename);
+      return { ...updated, id: item.id };
+    });
+    onUpdateItems(next);
+  };
+
+  const handleRemoveInvalidRows = () => {
+    const next = items.filter((item) => item.valid);
+    onUpdateItems(next);
+    onSelectBatchIndex(0);
+    if (statusFilter === 'invalid') {
+      setStatusFilter('all');
     }
   };
 
@@ -671,6 +699,46 @@ export default function BatchManager({
               )}
             </div>
           </div>
+
+          {invalidCount > 0 && (
+            <div className="px-5 py-2.5 border-b border-amber-200 bg-amber-50/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-amber-900 min-w-0">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  <strong className="font-semibold">{invalidCount}</strong>{' '}
+                  {invalidCount === 1 ? 'item does' : 'items do'} not match{' '}
+                  <strong className="font-semibold">{formatSpec.shortName}</strong>{' '}
+                  ({formatSpec.characterRule})
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {fixableCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleAutoFixQueue}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-950 bg-white hover:bg-amber-100 border border-amber-300 rounded-md cursor-pointer"
+                  >
+                    <Wand2 className="w-3 h-3" aria-hidden="true" />
+                    <span>Auto-Fix ({fixableCount})</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRemoveInvalidRows}
+                  className="px-2.5 py-1 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-md cursor-pointer"
+                >
+                  Remove Invalid
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLoadSampleBatch}
+                  className="px-2.5 py-1 text-xs font-medium text-brand-700 bg-white hover:bg-brand-50 border border-brand-200 rounded-md cursor-pointer"
+                >
+                  Load {formatSpec.shortName} Samples
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Table or Empty State */}
           {items.length === 0 ? (

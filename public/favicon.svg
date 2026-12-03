@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0F172A" />
+  <rect x="4" y="4" width="56" height="56" rx="10" stroke="#334155" stroke-width="1.5" />
+  <!-- Top-left & bottom-left bracket accents -->
+  <path d="M14 21V15C14 14.4477 14.4477 14 15 14H21" stroke="#F54B1E" stroke-width="3" stroke-linecap="round" />
+  <path d="M50 43V49C50 49.5523 49.5523 50 49 50H43" stroke="#F54B1E" stroke-width="3" stroke-linecap="round" />
+  <!-- Crisp barcode bars -->
+  <rect x="17" y="21" width="4" height="22" rx="1" fill="#FFFFFF" />
+  <rect x="24" y="21" width="2.5" height="22" rx="1" fill="#FFFFFF" />
+  <rect x="29.5" y="21" width="5.5" height="22" rx="1" fill="#FFFFFF" />
+  <rect x="38" y="21" width="2.5" height="22" rx="1" fill="#FFFFFF" />
+  <rect x="43.5" y="21" width="3.5" height="22" rx="1" fill="#F54B1E" />
+</svg>

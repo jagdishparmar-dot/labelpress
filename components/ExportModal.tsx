@@ -21,7 +21,10 @@ import { formatDimValue, PDF_PAGE_SIZES_MM } from '@/lib/barcode/units';
 interface ExportModalProps {
   open: boolean;
   onClose: () => void;
-  items: BatchItem[];
+  singleItem: BatchItem;
+  batchItems: BatchItem[];
+  exportScope: 'single' | 'batch';
+  onChangeExportScope: (scope: 'single' | 'batch') => void;
   config: LabelConfig;
 }
 
@@ -30,7 +33,10 @@ type ExportTarget = 'zip' | 'pdf-per-label' | 'pdf-sheet';
 export default function ExportModal({
   open,
   onClose,
-  items,
+  singleItem,
+  batchItems,
+  exportScope,
+  onChangeExportScope,
   config,
 }: ExportModalProps) {
   const [target, setTarget] = useState<ExportTarget>('pdf-sheet');
@@ -57,7 +63,9 @@ export default function ExportModal({
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const validItems = items.filter((i) => i.valid);
+  const scopedItems = exportScope === 'single' ? [singleItem] : batchItems;
+  const validItems = scopedItems.filter((i) => i.valid);
+  const batchValidCount = batchItems.filter((i) => i.valid).length;
   const sheetMetrics = computeSheetGridMetrics(config, {
     ...pdfOptions,
     layoutMode: 'sheet-grid',
@@ -152,6 +160,53 @@ export default function ExportModal({
 
             {/* Body */}
             <div className="p-6 space-y-5 overflow-y-auto">
+              {/* Source scope selector */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                <span className="text-xs font-semibold text-slate-700">
+                  Export Source
+                </span>
+                <div className="studio-track grid grid-cols-2 gap-1 p-1 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportError(null);
+                      setExportSuccess(null);
+                      onChangeExportScope('single');
+                    }}
+                    className={`px-3 py-1 text-xs font-medium rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                      exportScope === 'single'
+                        ? 'studio-thumb text-slate-900'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Single Entry ({singleItem.valid ? '1 valid' : 'invalid'})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportError(null);
+                      setExportSuccess(null);
+                      onChangeExportScope('batch');
+                    }}
+                    className={`px-3 py-1 text-xs font-medium rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                      exportScope === 'batch'
+                        ? 'studio-thumb text-slate-900'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Batch Queue ({batchValidCount}/{batchItems.length})
+                  </button>
+                </div>
+              </div>
+
+              {validItems.length === 0 && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+                  {exportScope === 'single'
+                    ? `Current Single Entry payload is invalid: ${singleItem.error || 'please fix or use a valid sample before exporting.'}`
+                    : 'No valid labels are queued in Batch Queue for the selected symbology.'}
+                </div>
+              )}
+
               {/* Target selector */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button
