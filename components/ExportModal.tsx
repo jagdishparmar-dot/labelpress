@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { X, FileArchive, FileText, Download, CheckCircle2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import SelectDropdown from './ui/SelectDropdown';
+import BrandCheckbox from './ui/BrandCheckbox';
 import {
   computeSheetGridMetrics,
   exportBatchImagesZip,
@@ -348,43 +350,52 @@ export default function ExportModal({
                   <div className="md:col-span-7 space-y-3">
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label
+                          htmlFor="pdf-page-size-select"
+                          className="block text-xs font-medium text-slate-700 mb-1"
+                        >
                           Paper Size
                         </label>
-                        <select
+                        <SelectDropdown
+                          id="pdf-page-size-select"
+                          size="md"
                           value={pdfOptions.pageSize}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             setPdfOptions((p) => ({
                               ...p,
-                              pageSize: e.target.value as PdfPageSize,
+                              pageSize: val as PdfPageSize,
                             }))
                           }
-                          className="w-full h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-md"
-                        >
-                          {Object.entries(PDF_PAGE_SIZES_MM).map(([id, spec]) => (
-                            <option key={id} value={id}>
-                              {spec.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={Object.entries(PDF_PAGE_SIZES_MM).map(
+                            ([id, spec]) => ({
+                              value: id,
+                              label: spec.label,
+                            })
+                          )}
+                        />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label
+                          htmlFor="pdf-orientation-select"
+                          className="block text-xs font-medium text-slate-700 mb-1"
+                        >
                           Orientation
                         </label>
-                        <select
+                        <SelectDropdown
+                          id="pdf-orientation-select"
+                          size="md"
                           value={pdfOptions.orientation}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             setPdfOptions((p) => ({
                               ...p,
-                              orientation: e.target.value as PdfOrientation,
+                              orientation: val as PdfOrientation,
                             }))
                           }
-                          className="w-full h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-md"
-                        >
-                          <option value="portrait">Portrait</option>
-                          <option value="landscape">Landscape</option>
-                        </select>
+                          options={[
+                            { value: 'portrait', label: 'Portrait' },
+                            { value: 'landscape', label: 'Landscape' },
+                          ]}
+                        />
                       </div>
                     </div>
 
@@ -445,35 +456,29 @@ export default function ExportModal({
                       </div>
                     </div>
 
-                    <div className="space-y-2 pt-1">
-                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={pdfOptions.showCropMarks}
-                          onChange={(e) =>
-                            setPdfOptions((p) => ({
-                              ...p,
-                              showCropMarks: e.target.checked,
-                            }))
-                          }
-                          className="rounded border-slate-300 text-brand-600"
-                        />
-                        <span>Print corner cut / crop marks</span>
-                      </label>
-                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={pdfOptions.showSheetHeader}
-                          onChange={(e) =>
-                            setPdfOptions((p) => ({
-                              ...p,
-                              showSheetHeader: e.target.checked,
-                            }))
-                          }
-                          className="rounded border-slate-300 text-brand-600"
-                        />
-                        <span>Include sheet title & page index header</span>
-                      </label>
+                    <div className="space-y-2.5 pt-1">
+                      <BrandCheckbox
+                        checked={pdfOptions.showCropMarks}
+                        onChange={(checked) =>
+                          setPdfOptions((p) => ({
+                            ...p,
+                            showCropMarks: checked,
+                          }))
+                        }
+                        label="Print corner cut / crop marks"
+                        labelClassName="text-xs text-slate-700"
+                      />
+                      <BrandCheckbox
+                        checked={pdfOptions.showSheetHeader}
+                        onChange={(checked) =>
+                          setPdfOptions((p) => ({
+                            ...p,
+                            showSheetHeader: checked,
+                          }))
+                        }
+                        label="Include sheet title & page index header"
+                        labelClassName="text-xs text-slate-700"
+                      />
                     </div>
 
                     {pdfOptions.showSheetHeader && (

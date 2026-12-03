@@ -29,10 +29,10 @@ const GUIDE_STEPS = [
   },
   {
     number: '02.',
-    title: 'Set Exact Physical Dimensions',
+    title: 'Pick a Label Preset or Custom Size',
     icon: Ruler,
     description:
-      'Switch to the Size & Unit tab to specify width, height, and quiet-zone margins in inches (in), millimeters (mm), or centimeters (cm). Choose your print DPI (96 to 600), lock the aspect ratio, or apply an industry label preset.',
+      'Select any ready-to-print size from the upfront Standard Label Presets bar (thermal shipping, retail SKU, FBA, or square QR stickers), or open the Size & Unit tab to customize exact dimensions in inches (in), millimeters (mm), or centimeters (cm) and print DPI (96 to 600).',
   },
   {
     number: '03.',

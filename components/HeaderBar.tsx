@@ -30,13 +30,27 @@ export default function HeaderBar({
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
-        {/* Zone 1: Single text element wordmark */}
+        {/* Zone 1: Brand logo mark + wordmark */}
         <button
           type="button"
           onClick={() => onSelectSection('studio')}
-          className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 rounded"
+          className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 rounded-lg py-0.5 pr-1"
         >
-          LabelPress
+          <span
+            aria-hidden="true"
+            className="w-8 h-8 rounded-[9px] bg-gradient-to-b from-slate-800 to-slate-950 border border-slate-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_6px_-1px_rgba(15,23,42,0.28)] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:-translate-y-[0.5px]"
+          >
+            <span className="flex items-center gap-[2px] h-4">
+              <span className="w-[2.5px] h-4 bg-white rounded-[0.5px]" />
+              <span className="w-[1.5px] h-4 bg-white/90 rounded-[0.5px]" />
+              <span className="w-[3px] h-4 bg-white rounded-[0.5px]" />
+              <span className="w-[1.5px] h-4 bg-white/90 rounded-[0.5px]" />
+              <span className="w-[2.5px] h-4 bg-brand-500 rounded-[0.5px]" />
+            </span>
+          </span>
+          <span className="font-display text-lg font-bold tracking-tight text-slate-900">
+            LabelPress
+          </span>
         </button>
 
         {/* Zone 2: Concise single-line navigation links */}

@@ -114,14 +114,20 @@ export interface PdfExportOptions {
   sheetHeaderTitle: string;
 }
 
+export type PresetGroup = 'shipping' | 'retail' | 'qr';
+
 export interface DimensionPreset {
   id: string;
   name: string;
+  shortTitle: string;
   description: string;
   width: number;
   height: number;
   unit: DimensionUnit;
+  defaultPadding: number;
   recommendedCategory: FormatCategory | 'any';
+  presetGroup: PresetGroup;
+  popular?: boolean;
 }
 
 export type QrPayloadType = 'raw' | 'wifi' | 'vcard' | 'email';

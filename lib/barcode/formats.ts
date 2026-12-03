@@ -299,6 +299,32 @@ export function resolveFontFamilyForCanvas(fontId: LabelFontId): string {
   return font.svgFallback;
 }
 
+export function resolveFontFamilyForCss(fontId: LabelFontId): string {
+  const font = FONT_MAP[fontId] || FONT_MAP.jetbrains;
+  return font.cssVar ? `var(${font.cssVar}), ${font.svgFallback}` : font.svgFallback;
+}
+
+export async function ensureLabelFontLoaded(
+  fontId: LabelFontId,
+  weight: '400' | '600' | '700' = '700',
+  includeCaptionWeight = false
+): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  const family = resolveFontFamilyForCanvas(fontId);
+  try {
+    const tasks: Promise<FontFace[]>[] = [
+      document.fonts.load(`${weight} 16px ${family}`),
+    ];
+    if (includeCaptionWeight && weight !== '600') {
+      tasks.push(document.fonts.load(`600 12px ${family}`));
+    }
+    await Promise.all(tasks);
+    await document.fonts.ready;
+  } catch {
+    // Ignore font loading errors; fallback font will render safely
+  }
+}
+
 function expandUpceToUpcaBody(sevenDigits: string): string {
   const [n, d1, d2, d3, d4, d5, d6] = sevenDigits;
   if (d6 === '0' || d6 === '1' || d6 === '2') {

@@ -13,16 +13,18 @@ import {
   RotateCw,
   Wand2,
 } from 'lucide-react';
+import SelectDropdown from './ui/SelectDropdown';
+import BrandCheckbox from './ui/BrandCheckbox';
 import {
   BARCODE_FORMATS,
   FORMAT_MAP,
   LABEL_FONTS,
+  resolveFontFamilyForCss,
   tryAutoFixValue,
   validateBarcodeInput,
 } from '@/lib/barcode/formats';
 import {
   BarcodeFormat,
-  DimensionPreset,
   DimensionUnit,
   LabelConfig,
   LabelFontId,
@@ -35,8 +37,6 @@ import {
 } from '@/lib/barcode/types';
 import {
   convertUnit,
-  DIMENSION_PRESETS,
-  formatDimValue,
   toPixels,
   UNIT_MAX,
   UNIT_MIN,
@@ -58,7 +58,6 @@ interface InspectorPanelProps {
   batchCount: number;
   batchValidCount?: number;
   onJumpToBatch: () => void;
-  onApplyPreset: (preset: DimensionPreset) => void;
   onExportSettings: () => void;
   onImportSettingsFile: (file: File) => Promise<void>;
   onResetSettings: () => void;
@@ -87,7 +86,6 @@ export default function InspectorPanel({
   batchCount,
   batchValidCount,
   onJumpToBatch,
-  onApplyPreset,
   onExportSettings,
   onImportSettingsFile,
   onResetSettings,
@@ -244,27 +242,31 @@ export default function InspectorPanel({
                   {formatSpec.category === '2D' ? '2D Matrix' : '1D Linear'}
                 </span>
               </div>
-              <select
+              <SelectDropdown
                 id="barcode-format-select"
+                size="lg"
                 value={config.format}
-                onChange={(e) => onChangeFormat(e.target.value as BarcodeFormat)}
-                className="w-full h-10 px-3 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600"
-              >
-                <optgroup label="2D Matrix Codes">
-                  {twoDFormats.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="1D Linear Barcodes">
-                  {oneDFormats.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
+                onChange={(val) => onChangeFormat(val as BarcodeFormat)}
+                valueClassName="font-medium"
+                groups={[
+                  {
+                    label: '2D Matrix Codes',
+                    options: twoDFormats.map((f) => ({
+                      value: f.id,
+                      label: f.name,
+                      badge: '2D',
+                    })),
+                  },
+                  {
+                    label: '1D Linear Barcodes',
+                    options: oneDFormats.map((f) => ({
+                      value: f.id,
+                      label: f.name,
+                      badge: '1D',
+                    })),
+                  },
+                ]}
+              />
               <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
                 {formatSpec.description} {formatSpec.characterRule}
               </p>
@@ -369,19 +371,22 @@ export default function InspectorPanel({
                             <label className="block text-xs text-slate-600 mb-1">
                               Security
                             </label>
-                            <select
+                            <SelectDropdown
+                              id="wifi-security-select"
+                              ariaLabel="Wi-Fi Security"
+                              size="md"
                               value={wifiAuth}
-                              onChange={(e) => {
-                                const auth = e.target.value as 'WPA' | 'WEP' | 'nopass';
+                              onChange={(val) => {
+                                const auth = val as 'WPA' | 'WEP' | 'nopass';
                                 setWifiAuth(auth);
                                 applyWifiPayload(wifiSsid, wifiPassword, auth);
                               }}
-                              className="w-full h-9 px-2 text-xs bg-white border border-slate-300 rounded-md"
-                            >
-                              <option value="WPA">WPA / WPA2</option>
-                              <option value="WEP">WEP</option>
-                              <option value="nopass">Open</option>
-                            </select>
+                              options={[
+                                { value: 'WPA', label: 'WPA / WPA2' },
+                                { value: 'WEP', label: 'WEP' },
+                                { value: 'nopass', label: 'Open' },
+                              ]}
+                            />
                           </div>
                           <div>
                             <label className="block text-xs text-slate-600 mb-1">
@@ -751,22 +756,25 @@ export default function InspectorPanel({
                 >
                   Raster DPI
                 </label>
-                <select
+                <SelectDropdown
                   id="dpi-select"
-                  value={config.dpi}
-                  onChange={(e) =>
+                  size="md"
+                  value={String(config.dpi)}
+                  onChange={(val) =>
                     onChangeConfig((prev) => ({
                       ...prev,
-                      dpi: Number(e.target.value),
+                      dpi: Number(val),
                     }))
                   }
-                  className="w-full h-9 px-2.5 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
-                >
-                  <option value={96}>96 DPI (Screen)</option>
-                  <option value={150}>150 DPI (Draft)</option>
-                  <option value={300}>300 DPI (Print)</option>
-                  <option value={600}>600 DPI (Press)</option>
-                </select>
+                  valueClassName="font-mono tabular-nums"
+                  optionClassName="font-mono tabular-nums"
+                  options={[
+                    { value: '96', label: '96 DPI (Screen)' },
+                    { value: '150', label: '150 DPI (Draft)' },
+                    { value: '300', label: '300 DPI (Print)' },
+                    { value: '600', label: '600 DPI (Press)' },
+                  ]}
+                />
               </div>
               <div>
                 <label
@@ -793,48 +801,6 @@ export default function InspectorPanel({
                   }}
                   className="w-full h-9 px-2.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
-              </div>
-            </div>
-
-            <div className="h-px bg-slate-200" />
-
-            {/* Presets */}
-            <div>
-              <span className="block text-xs font-semibold text-slate-700 mb-2">
-                Standard Label Presets
-              </span>
-              <div className="space-y-1.5">
-                {DIMENSION_PRESETS.map((preset) => {
-                  const isMatch =
-                    preset.unit === config.unit &&
-                    Math.abs(preset.width - config.width) < 0.01 &&
-                    Math.abs(preset.height - config.height) < 0.01;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => onApplyPreset(preset)}
-                      className={`w-full px-3 py-2 text-left rounded-lg border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                        isMatch
-                          ? 'bg-brand-50/70 border-brand-300 text-slate-900'
-                          : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate">
-                          {preset.name}
-                        </div>
-                        <div className="text-xs text-slate-500 truncate">
-                          {preset.description}
-                        </div>
-                      </div>
-                      <span className="text-xs font-mono tabular-nums text-slate-500 shrink-0">
-                        {formatDimValue(preset.width, preset.unit)}×
-                        {formatDimValue(preset.height, preset.unit)} {preset.unit}
-                      </span>
-                    </button>
-                  );
-                })}
               </div>
             </div>
           </div>
@@ -881,23 +847,23 @@ export default function InspectorPanel({
               >
                 Font Family
               </label>
-              <select
+              <SelectDropdown
                 id="label-font-select"
+                size="lg"
                 value={config.fontId}
-                onChange={(e) =>
+                onChange={(val) =>
                   onChangeConfig((prev) => ({
                     ...prev,
-                    fontId: e.target.value as LabelFontId,
+                    fontId: val as LabelFontId,
                   }))
                 }
-                className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
-              >
-                {LABEL_FONTS.map((font) => (
-                  <option key={font.id} value={font.id}>
-                    {font.label} — {font.category}
-                  </option>
-                ))}
-              </select>
+                options={LABEL_FONTS.map((font) => ({
+                  value: font.id,
+                  label: font.label,
+                  badge: font.category,
+                  fontFamily: resolveFontFamilyForCss(font.id),
+                }))}
+              />
             </div>
 
             {/* Size, Weight, Align */}
@@ -1095,20 +1061,16 @@ export default function InspectorPanel({
 
             {/* Text Color */}
             <div className="space-y-2">
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={config.matchForegroundText}
-                  onChange={(e) =>
-                    onChangeConfig((prev) => ({
-                      ...prev,
-                      matchForegroundText: e.target.checked,
-                    }))
-                  }
-                  className="rounded border-slate-300 text-brand-600 focus:ring-brand-600"
-                />
-                <span>Match text color to barcode color</span>
-              </label>
+              <BrandCheckbox
+                checked={config.matchForegroundText}
+                onChange={(checked) =>
+                  onChangeConfig((prev) => ({
+                    ...prev,
+                    matchForegroundText: checked,
+                  }))
+                }
+                label="Match text color to barcode color"
+              />
               {!config.matchForegroundText && (
                 <div className="flex items-center gap-2">
                   <input
@@ -1203,20 +1165,17 @@ export default function InspectorPanel({
                   <span className="text-xs font-semibold text-slate-700">
                     Background Color
                   </span>
-                  <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.transparentBg}
-                      onChange={(e) =>
-                        onChangeConfig((prev) => ({
-                          ...prev,
-                          transparentBg: e.target.checked,
-                        }))
-                      }
-                      className="rounded border-slate-300 text-brand-600"
-                    />
-                    <span>Transparent (PNG/SVG)</span>
-                  </label>
+                  <BrandCheckbox
+                    checked={config.transparentBg}
+                    onChange={(checked) =>
+                      onChangeConfig((prev) => ({
+                        ...prev,
+                        transparentBg: checked,
+                      }))
+                    }
+                    label="Transparent (PNG/SVG)"
+                    labelClassName="text-xs text-slate-600"
+                  />
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1253,20 +1212,17 @@ export default function InspectorPanel({
             {/* Border & Corner Radius */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.showBorder}
-                    onChange={(e) =>
-                      onChangeConfig((prev) => ({
-                        ...prev,
-                        showBorder: e.target.checked,
-                      }))
-                    }
-                    className="rounded border-slate-300 text-brand-600"
-                  />
-                  <span>Draw Label Frame Border</span>
-                </label>
+                <BrandCheckbox
+                  checked={config.showBorder}
+                  onChange={(checked) =>
+                    onChangeConfig((prev) => ({
+                      ...prev,
+                      showBorder: checked,
+                    }))
+                  }
+                  label="Draw Label Frame Border"
+                  labelClassName="text-xs font-semibold text-slate-700"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1450,20 +1406,16 @@ export default function InspectorPanel({
                 </div>
 
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.qrCustomEyeColor}
-                      onChange={(e) =>
-                        onChangeConfig((prev) => ({
-                          ...prev,
-                          qrCustomEyeColor: e.target.checked,
-                        }))
-                      }
-                      className="rounded border-slate-300 text-brand-600"
-                    />
-                    <span>Custom Finder Eye Accent Color</span>
-                  </label>
+                  <BrandCheckbox
+                    checked={config.qrCustomEyeColor}
+                    onChange={(checked) =>
+                      onChangeConfig((prev) => ({
+                        ...prev,
+                        qrCustomEyeColor: checked,
+                      }))
+                    }
+                    label="Custom Finder Eye Accent Color"
+                  />
                   {config.qrCustomEyeColor && (
                     <div className="flex items-center gap-2">
                       <input
@@ -1520,20 +1472,16 @@ export default function InspectorPanel({
                 </div>
 
                 {formatSpec.supportsCheckDigit && (
-                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.includeCheckDigit}
-                      onChange={(e) =>
-                        onChangeConfig((prev) => ({
-                          ...prev,
-                          includeCheckDigit: e.target.checked,
-                        }))
-                      }
-                      className="rounded border-slate-300 text-brand-600"
-                    />
-                    <span>Append Optional Checksum Digit</span>
-                  </label>
+                  <BrandCheckbox
+                    checked={config.includeCheckDigit}
+                    onChange={(checked) =>
+                      onChangeConfig((prev) => ({
+                        ...prev,
+                        includeCheckDigit: checked,
+                      }))
+                    }
+                    label="Append Optional Checksum Digit"
+                  />
                 )}
               </div>
             ) : null}

@@ -14,7 +14,12 @@ import {
   Wand2,
   Layers,
 } from 'lucide-react';
-import { FORMAT_MAP, tryAutoFixValue, validateBarcodeInput } from '@/lib/barcode/formats';
+import {
+  ensureLabelFontLoaded,
+  FORMAT_MAP,
+  tryAutoFixValue,
+  validateBarcodeInput,
+} from '@/lib/barcode/formats';
 import { renderLabelToCanvas, renderLabelToSVG } from '@/lib/barcode/renderer';
 import { BatchExportImageFormat, BatchItem, LabelConfig } from '@/lib/barcode/types';
 import { formatDimValue, toMm, toPixels } from '@/lib/barcode/units';
@@ -57,6 +62,23 @@ export default function PreviewStage({
   } | null>(null);
   const [copiedSvg, setCopiedSvg] = useState(false);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [fontReadyTick, setFontReadyTick] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void ensureLabelFontLoaded(
+      config.fontId,
+      config.fontWeight,
+      Boolean(config.secondaryCaption.trim())
+    ).then(() => {
+      if (active) {
+        setFontReadyTick((t) => t + 1);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [config.fontId, config.fontWeight, config.secondaryCaption]);
 
   const isEmptyBatch = inputMode === 'batch' && batchTotal === 0;
   const currentRenderKey = `${inputMode}:${config.format}:${config.qrEcc}:${activeItem.value}:${activeItem.displayText ?? ''}`;
@@ -123,7 +145,15 @@ export default function PreviewStage({
       cancelled = true;
       cancelAnimationFrame(rafId);
     };
-  }, [config, activeItem.value, activeItem.displayText, isEmptyBatch, validation.valid, currentRenderKey]);
+  }, [
+    config,
+    activeItem.value,
+    activeItem.displayText,
+    isEmptyBatch,
+    validation.valid,
+    currentRenderKey,
+    fontReadyTick,
+  ]);
 
   const handleCopySvg = async () => {
     if (isEmptyBatch || renderError) return;

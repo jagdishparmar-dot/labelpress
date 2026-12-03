@@ -25,6 +25,7 @@ import {
 import { convertUnit } from '@/lib/barcode/units';
 import HeaderBar, { WorkspaceNavSection } from './HeaderBar';
 import InspectorPanel, { InspectorTab } from './InspectorPanel';
+import LabelPresetsBar from './LabelPresetsBar';
 import PreviewStage from './PreviewStage';
 import BatchManager from './BatchManager';
 import ExportModal from './ExportModal';
@@ -100,6 +101,29 @@ export default function BarcodeStudio() {
     );
   };
 
+  const syncPayloadsForFormatSwitch = (
+    prevFormat: BarcodeFormat,
+    nextFormat: BarcodeFormat
+  ) => {
+    if (prevFormat === nextFormat) return;
+    const nextSpec = FORMAT_MAP[nextFormat];
+    const trimmedCurrent = singleValue.trim();
+    if (trimmedCurrent !== '' && !isDefaultSampleValue(trimmedCurrent)) {
+      customDraftsRef.current[prevFormat] = singleValue;
+    }
+
+    const savedNextDraft = customDraftsRef.current[nextFormat];
+    if (trimmedCurrent === '' || isDefaultSampleValue(trimmedCurrent)) {
+      setSingleValue(savedNextDraft ?? nextSpec.sampleValue);
+    } else if (validateBarcodeInput(nextFormat, singleValue).valid) {
+      setSingleValue(singleValue);
+    } else if (savedNextDraft && validateBarcodeInput(nextFormat, savedNextDraft).valid) {
+      setSingleValue(savedNextDraft);
+    }
+
+    setBatchItems((prev) => syncBatchForFormat(prev, nextFormat));
+  };
+
   const handleFormatChange = (nextFormat: BarcodeFormat) => {
     if (nextFormat === config.format) return;
     const prevFormat = config.format;
@@ -119,32 +143,33 @@ export default function BarcodeStudio() {
       };
     });
 
-    const trimmedCurrent = singleValue.trim();
-    if (trimmedCurrent !== '' && !isDefaultSampleValue(trimmedCurrent)) {
-      customDraftsRef.current[prevFormat] = singleValue;
-    }
-
-    const savedNextDraft = customDraftsRef.current[nextFormat];
-    if (trimmedCurrent === '' || isDefaultSampleValue(trimmedCurrent)) {
-      setSingleValue(savedNextDraft ?? nextSpec.sampleValue);
-    } else if (validateBarcodeInput(nextFormat, singleValue).valid) {
-      // Carry over compatible custom payload cleanly
-      setSingleValue(singleValue);
-    } else if (savedNextDraft && validateBarcodeInput(nextFormat, savedNextDraft).valid) {
-      setSingleValue(savedNextDraft);
-    }
-
-    setBatchItems((prev) => syncBatchForFormat(prev, nextFormat));
+    syncPayloadsForFormatSwitch(prevFormat, nextFormat);
   };
 
   const handleApplyPreset = (preset: DimensionPreset) => {
+    const prevFormat = config.format;
+    const prevSpec = FORMAT_MAP[prevFormat];
+    let nextFormat = prevFormat;
+
+    if (
+      preset.recommendedCategory !== 'any' &&
+      prevSpec.category !== preset.recommendedCategory
+    ) {
+      nextFormat = preset.recommendedCategory === '2D' ? 'qrcode' : 'code128';
+    }
+
     setConfig((prev) => ({
       ...prev,
+      format: nextFormat,
       width: preset.width,
       height: preset.height,
       unit: preset.unit,
-      padding: convertUnit(prev.padding, prev.unit, preset.unit),
+      padding: preset.defaultPadding,
     }));
+
+    if (nextFormat !== prevFormat) {
+      syncPayloadsForFormatSwitch(prevFormat, nextFormat);
+    }
   };
 
   const handleExportSettings = () => {
@@ -206,8 +231,8 @@ export default function BarcodeStudio() {
     }
     setActiveNav(section);
     if (section === 'presets') {
-      setInspectorTab('size');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const el = document.getElementById('label-presets-section');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (section === 'batch') {
       setInputMode('batch');
       const el = document.getElementById('bulk-import-section');
@@ -346,6 +371,13 @@ export default function BarcodeStudio() {
           </div>
         </motion.section>
 
+        {/* Upfront Standard Label Presets */}
+        <LabelPresetsBar
+          config={config}
+          onApplyPreset={handleApplyPreset}
+          onOpenCustomSize={() => setInspectorTab('size')}
+        />
+
         {/* Primary Split Workspace: Left Inspector Rail + Right Live Stage */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-4 xl:col-span-4">
@@ -367,7 +399,6 @@ export default function BarcodeStudio() {
                   .getElementById('bulk-import-section')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
-              onApplyPreset={handleApplyPreset}
               onExportSettings={handleExportSettings}
               onImportSettingsFile={handleImportSettingsFile}
               onResetSettings={handleResetSettings}

@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
+import { ensureLabelFontLoaded } from './formats';
 import { renderLabelToCanvas, renderLabelToSVG } from './renderer';
 import {
   BatchExportImageFormat,
@@ -63,6 +64,12 @@ export async function exportSingleImage(
     return;
   }
 
+  await ensureLabelFontLoaded(
+    config.fontId,
+    config.fontWeight,
+    Boolean(config.secondaryCaption.trim())
+  );
+
   const canvas = document.createElement('canvas');
   const res = renderLabelToCanvas(
     canvas,
@@ -93,6 +100,12 @@ export async function exportSinglePdf(
     format: [widthMm, heightMm],
     compress: true,
   });
+
+  await ensureLabelFontLoaded(
+    config.fontId,
+    config.fontWeight,
+    Boolean(config.secondaryCaption.trim())
+  );
 
   const canvas = document.createElement('canvas');
   const printDpi = Math.max(300, config.dpi);
@@ -125,6 +138,14 @@ export async function exportBatchImagesZip(
   const validItems = items.filter((i) => i.valid);
   if (validItems.length === 0) {
     throw new Error('No valid items in batch queue to export.');
+  }
+
+  if (format !== 'svg') {
+    await ensureLabelFontLoaded(
+      config.fontId,
+      config.fontWeight,
+      Boolean(config.secondaryCaption.trim())
+    );
   }
 
   const zip = new JSZip();
@@ -258,6 +279,12 @@ export async function exportBatchPdf(
   if (validItems.length === 0) {
     throw new Error('No valid items in batch queue to export.');
   }
+
+  await ensureLabelFontLoaded(
+    config.fontId,
+    config.fontWeight,
+    Boolean(config.secondaryCaption.trim())
+  );
 
   const printDpi = Math.max(300, config.dpi);
   const canvas = document.createElement('canvas');

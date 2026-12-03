@@ -15,6 +15,8 @@ import {
   Download,
   Wand2,
 } from 'lucide-react';
+import SelectDropdown from './ui/SelectDropdown';
+import BrandCheckbox from './ui/BrandCheckbox';
 import { FORMAT_MAP, tryAutoFixValue } from '@/lib/barcode/formats';
 import {
   createBatchItem,
@@ -323,15 +325,12 @@ export default function BatchManager({
                 placeholder={`Paste one value per line, or value,label pairs:\n${formatSpec.sampleBatch.slice(0, 3).map((v, i) => `${v},Item #${i + 1}`).join('\n')}`}
                 className="w-full p-3 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
-              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={parseCsvPairs}
-                  onChange={(e) => setParseCsvPairs(e.target.checked)}
-                  className="rounded border-slate-300 text-brand-600"
-                />
-                <span>Parse comma-separated columns (value, label, filename)</span>
-              </label>
+              <BrandCheckbox
+                checked={parseCsvPairs}
+                onChange={setParseCsvPairs}
+                label="Parse comma-separated columns (value, label, filename)"
+                labelClassName="text-xs text-slate-600"
+              />
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -421,72 +420,70 @@ export default function BatchManager({
                     </span>
                   </div>
 
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={hasHeader}
-                      onChange={(e) => setHasHeader(e.target.checked)}
-                      className="rounded border-slate-300 text-brand-600"
-                    />
-                    <span>First row contains column headers</span>
-                  </label>
+                  <BrandCheckbox
+                    checked={hasHeader}
+                    onChange={setHasHeader}
+                    label="First row contains column headers"
+                    labelClassName="text-xs text-slate-700"
+                  />
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
                       <label className="block text-xs text-slate-600 mb-1">
                         Data Column
                       </label>
-                      <select
-                        value={valueColIdx}
-                        onChange={(e) => setValueColIdx(Number(e.target.value))}
-                        className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded"
-                      >
-                        {Array.from({ length: columnCount }).map((_, idx) => (
-                          <option key={idx} value={idx}>
-                            {hasHeader
-                              ? parsedTable.rows[0][idx] || `Col ${idx + 1}`
-                              : `Column ${idx + 1}`}
-                          </option>
-                        ))}
-                      </select>
+                      <SelectDropdown
+                        ariaLabel="Data Column"
+                        size="sm"
+                        value={String(valueColIdx)}
+                        onChange={(val) => setValueColIdx(Number(val))}
+                        options={Array.from({ length: columnCount }).map((_, idx) => ({
+                          value: String(idx),
+                          label: hasHeader
+                            ? parsedTable.rows[0][idx] || `Col ${idx + 1}`
+                            : `Column ${idx + 1}`,
+                        }))}
+                      />
                     </div>
                     <div>
                       <label className="block text-xs text-slate-600 mb-1">
                         Display Label
                       </label>
-                      <select
-                        value={labelColIdx}
-                        onChange={(e) => setLabelColIdx(Number(e.target.value))}
-                        className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded"
-                      >
-                        <option value={-1}>Same as data</option>
-                        {Array.from({ length: columnCount }).map((_, idx) => (
-                          <option key={idx} value={idx}>
-                            {hasHeader
+                      <SelectDropdown
+                        ariaLabel="Display Label Column"
+                        size="sm"
+                        value={String(labelColIdx)}
+                        onChange={(val) => setLabelColIdx(Number(val))}
+                        options={[
+                          { value: '-1', label: 'Same as data' },
+                          ...Array.from({ length: columnCount }).map((_, idx) => ({
+                            value: String(idx),
+                            label: hasHeader
                               ? parsedTable.rows[0][idx] || `Col ${idx + 1}`
-                              : `Column ${idx + 1}`}
-                          </option>
-                        ))}
-                      </select>
+                              : `Column ${idx + 1}`,
+                          })),
+                        ]}
+                      />
                     </div>
                     <div>
                       <label className="block text-xs text-slate-600 mb-1">
                         Filename
                       </label>
-                      <select
-                        value={filenameColIdx}
-                        onChange={(e) => setFilenameColIdx(Number(e.target.value))}
-                        className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded"
-                      >
-                        <option value={-1}>Auto from value</option>
-                        {Array.from({ length: columnCount }).map((_, idx) => (
-                          <option key={idx} value={idx}>
-                            {hasHeader
+                      <SelectDropdown
+                        ariaLabel="Filename Column"
+                        size="sm"
+                        value={String(filenameColIdx)}
+                        onChange={(val) => setFilenameColIdx(Number(val))}
+                        options={[
+                          { value: '-1', label: 'Auto from value' },
+                          ...Array.from({ length: columnCount }).map((_, idx) => ({
+                            value: String(idx),
+                            label: hasHeader
                               ? parsedTable.rows[0][idx] || `Col ${idx + 1}`
-                              : `Column ${idx + 1}`}
-                          </option>
-                        ))}
-                      </select>
+                              : `Column ${idx + 1}`,
+                          })),
+                        ]}
+                      />
                     </div>
                   </div>
 
