@@ -1,0 +1,6 @@
+{
+  "name": "LabelPress",
+  "description": "Precision barcode and QR code generator with multi-format support, bulk CSV/TSV import, custom physical dimensions, typography controls, and batch image or PDF export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
