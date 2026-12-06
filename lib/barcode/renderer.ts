@@ -83,17 +83,84 @@ interface LabelGeometry {
   innerY: number;
   innerW: number;
   innerH: number;
+  textBoxX: number;
+  textBoxW: number;
   captionText: string;
   captionFontMm: number;
   captionY: number;
   mainText: string;
+  mainLines: string[];
   mainFontMm: number;
-  mainTextY: number;
+  mainLineYs: number[];
   symX: number;
   symY: number;
   symW: number;
   symH: number;
   textColor: string;
+  isSidePlacement: boolean;
+}
+
+function wrapTextLines(
+  text: string,
+  maxCharsPerLine: number,
+  maxLines: number
+): string[] {
+  const cleaned = text.trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= maxCharsPerLine || maxLines <= 1) {
+    if (cleaned.length <= maxCharsPerLine) return [cleaned];
+    return [`${cleaned.slice(0, Math.max(1, maxCharsPerLine - 1))}…`];
+  }
+
+  const lines: string[] = [];
+  let remaining = cleaned;
+
+  while (remaining.length > 0 && lines.length < maxLines) {
+    if (remaining.length <= maxCharsPerLine) {
+      lines.push(remaining);
+      remaining = '';
+      break;
+    }
+
+    if (lines.length === maxLines - 1) {
+      lines.push(`${remaining.slice(0, Math.max(1, maxCharsPerLine - 1)).trimEnd()}…`);
+      remaining = '';
+      break;
+    }
+
+    const slice = remaining.slice(0, maxCharsPerLine + 1);
+    let breakIdx = -1;
+    for (let i = slice.length - 1; i >= Math.floor(maxCharsPerLine * 0.45); i--) {
+      const ch = slice[i];
+      if (ch === ' ' || ch === '-' || ch === '/' || ch === '_' || ch === ':' || ch === '.') {
+        breakIdx = ch === ' ' ? i : i + 1;
+        break;
+      }
+    }
+
+    if (breakIdx <= 0) {
+      breakIdx = maxCharsPerLine;
+    }
+
+    const line = remaining.slice(0, breakIdx).trimEnd();
+    if (line) lines.push(line);
+    remaining = remaining.slice(breakIdx).trimStart();
+  }
+
+  return lines.length > 0 ? lines : [cleaned];
+}
+
+function estimateCharFactor(config: LabelConfig): number {
+  const extra = Math.max(0, config.letterSpacingEm);
+  if (config.fontId === 'oswald') return 0.48 + extra;
+  if (
+    config.fontId === 'jetbrains' ||
+    config.fontId === 'ibmplex' ||
+    config.fontId === 'courier'
+  ) {
+    return 0.61 + extra;
+  }
+  return 0.55 + extra;
 }
 
 function computeLabelGeometry(
@@ -132,32 +199,109 @@ function computeLabelGeometry(
   const mainFontMm = ptToMm(config.fontSizePt);
   const captionFontMm = Math.max(ptToMm(5), mainFontMm * 0.72);
   const gapMm = Math.max(0.4, config.textGapMm);
+  const isSidePlacement =
+    (config.textPlacement === 'left' || config.textPlacement === 'right') &&
+    Boolean(mainText);
 
-  let topReserved = 0;
-  let bottomReserved = 0;
+  let textBoxX = innerX;
+  let textBoxW = innerW;
   let captionY = 0;
-  let mainTextY = 0;
+  let mainLines: string[] = mainText ? [mainText] : [];
+  let mainLineYs: number[] = [];
+  let symX = innerX;
+  let symY = innerY;
+  let symW = innerW;
+  let symH = innerH;
 
-  if (captionText) {
-    const capBlock = captionFontMm * 1.15 + gapMm * 0.75;
-    captionY = innerY + captionFontMm * 0.9;
-    topReserved += capBlock;
+  if (isSidePlacement) {
+    const spec = FORMAT_MAP[config.format];
+    const isSquareSymbol = spec?.category === '2D' && config.format !== 'pdf417';
+    const charFactor = estimateCharFactor(config);
+    const mainCharAdvance = Math.max(0.5, mainFontMm * charFactor);
+    const capCharAdvance = Math.max(0.4, captionFontMm * 0.56);
+    const effectiveGap = Math.min(gapMm, Math.max(0.4, innerW * 0.12));
+
+    const estimatedMainW = mainText.length * mainCharAdvance;
+    const estimatedCapW = captionText ? captionText.length * capCharAdvance : 0;
+    const desiredSideW = Math.max(estimatedMainW, estimatedCapW);
+
+    let sideW: number;
+    if (isSquareSymbol) {
+      if (innerW > innerH) {
+        const leftoverBesideSquare = Math.max(0, innerW - innerH - effectiveGap);
+        sideW = Math.min(
+          innerW * 0.62,
+          Math.max(leftoverBesideSquare, Math.min(desiredSideW, innerW * 0.58))
+        );
+        sideW = Math.max(sideW, innerW * 0.34);
+      } else {
+        sideW = Math.max(innerW * 0.38, Math.min(innerW * 0.55, desiredSideW));
+      }
+    } else {
+      sideW = Math.max(innerW * 0.28, Math.min(innerW * 0.52, desiredSideW));
+    }
+
+    sideW = Math.max(4, Math.min(innerW - effectiveGap - 4, sideW));
+    symW = Math.max(4, innerW - sideW - effectiveGap);
+    symY = innerY;
+    symH = innerH;
+    textBoxW = sideW;
+
+    if (config.textPlacement === 'left') {
+      textBoxX = innerX;
+      symX = innerX + sideW + effectiveGap;
+    } else {
+      symX = innerX;
+      textBoxX = innerX + symW + effectiveGap;
+    }
+
+    const lineHeightMm = mainFontMm * 1.24;
+    const capReserveMm = captionText ? captionFontMm * 0.72 + effectiveGap * 0.6 : 0;
+    const maxLines = Math.max(
+      1,
+      Math.min(4, Math.floor((innerH - capReserveMm + mainFontMm * 0.2) / lineHeightMm) || 1)
+    );
+    const maxCharsPerLine = Math.max(3, Math.floor(sideW / mainCharAdvance));
+    mainLines = wrapTextLines(mainText, maxCharsPerLine, maxLines);
+
+    const visualH =
+      capReserveMm + mainFontMm * 0.72 + Math.max(0, mainLines.length - 1) * lineHeightMm;
+    const blockTopY = innerY + Math.max(0, (innerH - visualH) / 2);
+
+    let firstMainY: number;
+    if (captionText) {
+      captionY = blockTopY + captionFontMm * 0.72;
+      firstMainY = captionY + effectiveGap * 0.6 + mainFontMm * 0.72;
+    } else {
+      firstMainY = blockTopY + mainFontMm * 0.72;
+    }
+
+    mainLineYs = mainLines.map((_, idx) => firstMainY + idx * lineHeightMm);
+  } else {
+    let topReserved = 0;
+    let bottomReserved = 0;
+
+    if (captionText) {
+      const capBlock = captionFontMm * 1.15 + gapMm * 0.75;
+      captionY = innerY + captionFontMm * 0.9;
+      topReserved += capBlock;
+    }
+
+    if (mainText && config.textPlacement === 'above') {
+      const textBlock = mainFontMm * 1.15 + gapMm;
+      mainLineYs = [innerY + topReserved + mainFontMm * 0.9];
+      topReserved += textBlock;
+    } else if (mainText && config.textPlacement === 'below') {
+      const textBlock = mainFontMm * 1.15 + gapMm;
+      bottomReserved += textBlock;
+      mainLineYs = [innerY + innerH - mainFontMm * 0.22];
+    }
+
+    symX = innerX;
+    symY = innerY + topReserved;
+    symW = innerW;
+    symH = Math.max(2, innerH - topReserved - bottomReserved);
   }
-
-  if (mainText && config.textPlacement === 'above') {
-    const textBlock = mainFontMm * 1.15 + gapMm;
-    mainTextY = innerY + topReserved + mainFontMm * 0.9;
-    topReserved += textBlock;
-  } else if (mainText && config.textPlacement === 'below') {
-    const textBlock = mainFontMm * 1.15 + gapMm;
-    bottomReserved += textBlock;
-    mainTextY = innerY + innerH - mainFontMm * 0.22;
-  }
-
-  const symX = innerX;
-  const symY = innerY + topReserved;
-  const symW = innerW;
-  const symH = Math.max(2, innerH - topReserved - bottomReserved);
 
   const textColor = config.matchForegroundText
     ? config.foregroundColor
@@ -172,24 +316,28 @@ function computeLabelGeometry(
     innerY,
     innerW,
     innerH,
+    textBoxX,
+    textBoxW,
     captionText,
     captionFontMm,
     captionY,
     mainText,
+    mainLines,
     mainFontMm,
-    mainTextY,
+    mainLineYs,
     symX,
     symY,
     symW,
     symH,
     textColor,
+    isSidePlacement,
   };
 }
 
 function getAlignedX(geom: LabelGeometry, align: LabelConfig['textAlign']): number {
-  if (align === 'left') return geom.innerX;
-  if (align === 'right') return geom.innerX + geom.innerW;
-  return geom.innerX + geom.innerW / 2;
+  if (align === 'left') return geom.textBoxX;
+  if (align === 'right') return geom.textBoxX + geom.textBoxW;
+  return geom.textBoxX + geom.textBoxW / 2;
 }
 
 export interface RenderResult {
@@ -424,9 +572,15 @@ export function renderLabelToSVG(
     ? `<text x="${textX.toFixed(3)}" y="${geom.captionY.toFixed(3)}" text-anchor="${textAnchor}" font-family="${escapeXml(fontFamily)}" font-size="${geom.captionFontMm.toFixed(3)}" font-weight="600" fill="${geom.textColor}" opacity="0.72">${escapeXml(geom.captionText)}</text>`
     : '';
 
-  const mainTextElement = geom.mainText
-    ? `<text x="${textX.toFixed(3)}" y="${geom.mainTextY.toFixed(3)}" text-anchor="${textAnchor}" font-family="${escapeXml(fontFamily)}" font-size="${geom.mainFontMm.toFixed(3)}" font-weight="${config.fontWeight}" letter-spacing="${config.letterSpacingEm}em" fill="${geom.textColor}">${escapeXml(geom.mainText)}</text>`
-    : '';
+  const mainTextElement =
+    geom.mainLines.length > 0 && geom.mainLineYs.length > 0
+      ? geom.mainLines
+          .map(
+            (line, idx) =>
+              `<text x="${textX.toFixed(3)}" y="${geom.mainLineYs[idx].toFixed(3)}" text-anchor="${textAnchor}" font-family="${escapeXml(fontFamily)}" font-size="${geom.mainFontMm.toFixed(3)}" font-weight="${config.fontWeight}" letter-spacing="${config.letterSpacingEm}em" fill="${geom.textColor}">${escapeXml(line)}</text>`
+          )
+          .join('')
+      : '';
 
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${config.width}${config.unit}" height="${config.height}${config.unit}" viewBox="0 0 ${geom.widthMm.toFixed(3)} ${geom.heightMm.toFixed(3)}">`,
@@ -685,13 +839,17 @@ export function renderLabelToCanvas(
           ? 'right'
           : 'center';
     ctx.font = `600 ${capFontPx.toFixed(2)}px ${fontFamily}`;
-    ctx.fillText(geom.captionText, textXpx, capYpx);
+    if (geom.isSidePlacement) {
+      ctx.fillText(geom.captionText, textXpx, capYpx, geom.textBoxW * scaleMmToPx);
+    } else {
+      ctx.fillText(geom.captionText, textXpx, capYpx);
+    }
     ctx.restore();
   }
 
-  if (geom.mainText) {
+  if (geom.mainLines.length > 0 && geom.mainLineYs.length > 0) {
     const mainFontPx = geom.mainFontMm * scaleMmToPx;
-    const mainYpx = geom.mainTextY * scaleMmToPx;
+    const maxWidthPx = geom.textBoxW * scaleMmToPx;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = geom.textColor;
@@ -706,7 +864,14 @@ export function renderLabelToCanvas(
       (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing =
         `${(config.letterSpacingEm * mainFontPx).toFixed(2)}px`;
     }
-    ctx.fillText(geom.mainText, textXpx, mainYpx);
+    geom.mainLines.forEach((line, idx) => {
+      const lineYpx = geom.mainLineYs[idx] * scaleMmToPx;
+      if (geom.isSidePlacement) {
+        ctx.fillText(line, textXpx, lineYpx, maxWidthPx);
+      } else {
+        ctx.fillText(line, textXpx, lineYpx);
+      }
+    });
     ctx.restore();
   }
 

@@ -62,7 +62,13 @@ export interface SettingsPresetPayload {
 const VALID_FORMATS = new Set<BarcodeFormat>(BARCODE_FORMATS.map((f) => f.id));
 const VALID_FONTS = new Set<LabelFontId>(LABEL_FONTS.map((f) => f.id));
 const VALID_UNITS = new Set<DimensionUnit>(['in', 'mm', 'cm']);
-const VALID_PLACEMENTS = new Set<TextPlacement>(['above', 'below', 'hidden']);
+const VALID_PLACEMENTS = new Set<TextPlacement>([
+  'above',
+  'below',
+  'left',
+  'right',
+  'hidden',
+]);
 const VALID_ALIGNS = new Set<TextAlignment>(['left', 'center', 'right']);
 const VALID_ECC = new Set<QrErrorCorrection>(['L', 'M', 'Q', 'H']);
 const VALID_QR_MODULES = new Set<QrModuleStyle>(['square', 'rounded', 'dots']);

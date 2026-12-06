@@ -39,7 +39,7 @@ const GUIDE_STEPS = [
     title: 'Customize Typography & Styling',
     icon: Type,
     description:
-      'Place readable text Above, Below, or Hidden in the Typography tab, pick from print and monospace fonts, and fine-tune tracking, alignment, prefixes, or top captions. In Styling, configure colors, transparent backgrounds, borders, and QR module or finder eye shapes.',
+      'Place readable text Above, Below, Left, Right, or Hidden in the Typography tab, pick from print and monospace fonts, and fine-tune tracking, alignment, prefixes, or top captions. In Styling, configure colors, transparent backgrounds, borders, and QR module or finder eye shapes.',
   },
   {
     number: '04.',

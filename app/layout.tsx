@@ -141,7 +141,7 @@ const STRUCTURED_DATA = {
   featureList: [
     '15 1D and 2D symbologies including QR Code, Data Matrix, PDF417, Aztec, Code 128, EAN-13, and UPC-A',
     'Custom physical dimensions in inches, millimeters, and centimeters at selectable DPI',
-    'Customizable label text placement (above, below, hidden), fonts, and styling',
+    'Customizable label text placement (above, below, left, right, hidden), fonts, and styling',
     'Bulk CSV, TSV, JSON, paste list, and sequential series import',
     'Batch export as PNG/SVG/JPG ZIP archives, per-label thermal PDFs, or multi-up print sheets',
     'JSON configuration preset export and import',

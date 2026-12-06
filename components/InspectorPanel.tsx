@@ -813,11 +813,13 @@ export default function InspectorPanel({
               <span className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Text Placement
               </span>
-              <div className="grid grid-cols-3 gap-1 p-1 studio-track rounded-lg">
+              <div className="grid grid-cols-5 gap-1 p-1 studio-track rounded-lg">
                 {(
                   [
                     { id: 'above', label: 'Above' },
                     { id: 'below', label: 'Below' },
+                    { id: 'left', label: 'Left' },
+                    { id: 'right', label: 'Right' },
                     { id: 'hidden', label: 'Hidden' },
                   ] as { id: TextPlacement; label: string }[]
                 ).map((p) => (
@@ -827,7 +829,7 @@ export default function InspectorPanel({
                     onClick={() =>
                       onChangeConfig((prev) => ({ ...prev, textPlacement: p.id }))
                     }
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                       config.textPlacement === p.id
                         ? 'studio-thumb text-slate-900'
                         : 'text-slate-600 hover:text-slate-900'

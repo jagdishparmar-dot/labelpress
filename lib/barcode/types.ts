@@ -19,7 +19,7 @@ export type FormatCategory = '2D' | '1D';
 
 export type DimensionUnit = 'in' | 'mm' | 'cm';
 
-export type TextPlacement = 'below' | 'above' | 'hidden';
+export type TextPlacement = 'below' | 'above' | 'left' | 'right' | 'hidden';
 
 export type TextAlignment = 'left' | 'center' | 'right';
 
